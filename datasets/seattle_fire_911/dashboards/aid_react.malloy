@@ -1,0 +1,18 @@
+##! experimental.givens
+import "../fire_calls.malloy"
+import "../givens.malloy"
+
+#" % of calls classified as Aid Response by year.
+# artifact { title="Aid Response by Year (React)" }
+query: aid_by_year is fire_calls -> {
+  where:
+    call_year ~ $CALL_YEAR,
+    incident_type ~ $INCIDENT_TYPE,
+    call_period ~ $CALL_PERIOD
+
+  group_by: call_year
+  aggregate: total_calls, pct_aid_responses
+  # percent
+  aggregate: vs_average is pct_aid_responses - all(pct_aid_responses)
+  order_by: pct_aid_responses desc
+}
