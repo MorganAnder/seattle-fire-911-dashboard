@@ -1,0 +1,87 @@
+#" Seattle Fire Department 911 emergency response calls; one row per recorded incident.
+#(agent) Each row represents one unique emergency response incident keyed by `incident_number`.
+#(agent) Use `total_calls` for call volume, `aid_responses_count` / `pct_aid_responses` for Aid Response volume, and `am_call_count` / `pm_call_count` / `pct_pm_calls` for time-of-day breakdowns.
+#(agent) `call_timestamp` is parsed from the `Datetime` string (`%Y %b %d %I:%M:%S %p`); use `call_year` for calendar year groupings.
+source: fire_calls is duckdb.table('datasets/seattle_fire_911/data/seattle_fire_911.parquet') extend {
+  rename:
+  #" Unique Seattle Fire Department incident identifier.
+  incident_number is `Incident Number`
+
+  primary_key: incident_number
+
+  dimension:
+    #" Timestamp when the 911 call was recorded, parsed from the raw Datetime string.
+    call_timestamp is try_strptime!timestamp(Datetime, '%Y %b %d %I:%M:%S %p')
+    #" Incident classification from the original Type column.
+    incident_type is `Type`
+    #" Addresses converted to lowercase with surrounding whitespace removed.
+    incident_address is lower(trim(Address))
+    #" Calendar year extracted from the call timestamp.
+    # number=id
+    call_year is year(call_timestamp)
+    #" True when the incident type is Aid Response.
+    is_aid_response is `Type` = 'Aid Response'
+    #" True when the call occurred between midnight and noon.
+    is_am_call is hour(call_timestamp) < 12
+    #" True when the call occurred between noon and midnight.
+    is_pm_call is hour(call_timestamp) >= 12
+    #" Provides categorization of calls as AM, PM, or Unknown.
+    call_period is pick 'AM' when is_am_call pick 'PM' when is_pm_call else 'Unknown'
+
+  measure:
+    #" Total number of recorded calls.
+    total_calls is count()
+    #" Count of distinct incident numbers.
+    unique_incidents is count(incident_number)
+    #" Number of calls classified as Aid Response.
+    aid_responses_count is count() { where: `Type` = 'Aid Response' }
+    #" Number of calls in the AM.
+    am_call_count is count() { where: hour(call_timestamp) < 12 }
+    #" Number of calls in the PM.
+    pm_call_count is count() { where: hour(call_timestamp) >= 12 }
+    #" Percent of Aid Response calls (aid call count divided by total calls).
+    # percent
+    pct_aid_responses is aid_responses_count / nullif(total_calls, 0)
+    #" Percent of calls in the PM.
+    # percent
+    pct_pm_calls is pm_call_count / nullif(total_calls, 0)
+
+  #" Annual call volume and Aid Response count ordered by year.
+  # line_chart { y=['total_calls', 'aid_responses_count'] }
+  view: annual_calls is {
+    group_by: call_year
+    aggregate: total_calls, aid_responses_count
+    order_by: call_year asc
+  }
+
+  #" Top 10 most common incident types by call volume.
+  # bar_chart
+  view: top_incident_types is {
+    group_by: incident_type
+    aggregate: total_calls
+    order_by: total_calls desc
+    limit: 10
+  }
+
+  #" Emergency call volume by normalized address, ordered by call volume.
+  # bar_chart
+  view: top_addresses is {
+    group_by: incident_address
+    aggregate: total_calls
+    order_by: total_calls desc
+  }
+
+  #" Call volume by AM/PM call period.
+  # bar_chart
+  view: calls_by_period is {
+    group_by: call_period
+    aggregate: total_calls
+    order_by: total_calls desc
+  }
+
+  #" Summary emergency call profile with headline KPIs and nested breakdowns.
+  view: emergency_call_profile is {
+    aggregate: total_calls, aid_responses_count, pct_aid_responses
+    nest: top_incident_types, top_addresses, calls_by_period
+  }
+}

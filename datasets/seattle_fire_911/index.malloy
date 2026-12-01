@@ -1,0 +1,6 @@
+##" Seattle Fire Department 911 emergency response calls from Seattle Open Data.
+## dataset { title="Seattle Fire 911 Calls" }
+
+import {fire_calls} from "fire_calls.malloy" export {
+  fire_calls
+}

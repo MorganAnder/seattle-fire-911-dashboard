@@ -1,0 +1,41 @@
+##! experimental { givens }
+
+import "fire_calls.malloy"
+
+given:
+  # label="Call Year" range_min=2003 range_max=2026 suggest { query=call_year_suggest dimension=call_year }
+  CALL_YEAR :: filter<number> is f''
+
+  # label="Incident Type" control=multiselect suggest { query=incident_type_suggest dimension=incident_type }
+  INCIDENT_TYPE :: filter<string> is f''
+
+  # label="Time of Day" control=select suggest { query=call_period_suggest dimension=call_period }
+  CALL_PERIOD :: filter<string> is f''
+
+query: call_year_suggest is fire_calls -> {
+  where:
+    incident_type ~ $INCIDENT_TYPE,
+    call_period ~ $CALL_PERIOD
+  group_by: call_year
+  aggregate: total_calls
+  order_by: call_year asc
+}
+
+query: incident_type_suggest is fire_calls -> {
+  where:
+    call_year ~ $CALL_YEAR,
+    call_period ~ $CALL_PERIOD
+  group_by: incident_type
+  aggregate: total_calls
+  order_by: total_calls desc
+  limit: 300
+}
+
+query: call_period_suggest is fire_calls -> {
+  where:
+    call_year ~ $CALL_YEAR,
+    incident_type ~ $INCIDENT_TYPE
+  group_by: call_period
+  aggregate: total_calls
+  order_by: total_calls desc
+}

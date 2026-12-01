@@ -1,0 +1,5 @@
+{
+  "dataFiles": [
+    "datasets/seattle_fire_911/data/seattle_fire_911.parquet"
+  ]
+}

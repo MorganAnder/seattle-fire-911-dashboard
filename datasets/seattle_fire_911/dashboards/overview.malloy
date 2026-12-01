@@ -1,0 +1,143 @@
+##! experimental.givens
+import "../fire_calls.malloy"
+import "../givens.malloy"
+
+#" Seattle Fire Department 911 emergency response overview: call volume, Aid Response share, time-of-day patterns, incident types, and top addresses.
+# artifact { title="Seattle Fire 911 Calls Overview" } dashboard { columns=6 }
+query: overview is fire_calls -> {
+  where:
+    call_year ~ $CALL_YEAR,
+    incident_type ~ $INCIDENT_TYPE,
+    call_period ~ $CALL_PERIOD
+
+  # colspan=2
+  aggregate:
+    # label="Total 911 Calls"
+    # number="#,##0"
+    total_calls_kpi is total_calls
+    # label="Aid Responses"
+    # number="#,##0"
+    aid_responses_kpi is aid_responses_count
+    # label="Aid Response Share"
+    # percent
+    aid_share_kpi is pct_aid_responses
+    # label="AM Calls (12a–12p)"
+    # number="#,##0"
+    am_calls_kpi is am_call_count
+    # label="PM Calls (12p–12a)"
+    # number="#,##0"
+    pm_calls_kpi is pm_call_count
+    # label="PM Call Share"
+    # percent
+    pm_share_kpi is pct_pm_calls
+
+  # colspan=3
+  nest:
+    # break
+    # line_chart { x=call_year y=['total_calls', 'aid_responses_count'] }
+    # label="Annual Call Volume vs. Aid Responses"
+    # subtitle="2003 (from Nov 7) and 2026 (through Nov 17) are partial years"
+    annual_calls is {
+      group_by:
+        # label="Call Year"
+        # number=id
+        call_year
+      aggregate:
+        # label="Total Calls"
+        total_calls
+        # label="Aid Responses"
+        aid_responses_count
+      order_by: call_year asc
+    }
+
+    # bar_chart { x=incident_type y=total_calls }
+    # label="Top 10 Incident Types"
+    top_incident_types is {
+      group_by:
+        # label="Incident Type"
+        incident_type
+      aggregate:
+        # label="Total Calls"
+        total_calls
+      order_by: total_calls desc
+      limit: 10
+    }
+
+    # bar_chart { x=call_hour y=total_calls }
+    # label="Calls by Hour of Day"
+    # subtitle="0 = Midnight, 12 = Noon, 23 = 11 PM"
+    calls_by_hour is {
+      group_by:
+        # label="Hour"
+        # number=id
+        call_hour is hour(call_timestamp)
+      aggregate:
+        # label="Total Calls"
+        total_calls
+      order_by: call_hour asc
+    }
+
+    # line_chart { x=call_year y=pct_aid_responses }
+    # label="Aid Response Share by Year"
+    aid_share_by_year is {
+      group_by:
+        # label="Call Year"
+        # number=id
+        call_year
+      aggregate:
+        # label="Aid Response Share"
+        # percent
+        pct_aid_responses
+      order_by: call_year asc
+    }
+
+    # colspan=6
+    # label="Top 15 Addresses by Call Volume"
+    top_addresses_table is {
+      where: incident_address is not null
+      group_by:
+        # label="Address"
+        incident_address
+      aggregate:
+        # label="Total Calls"
+        # number="#,##0"
+        total_calls
+        # label="Aid Responses"
+        # number="#,##0"
+        aid_responses_count
+        # label="Aid Share"
+        # percent
+        pct_aid_responses
+        # label="PM Share"
+        # percent
+        pct_pm_calls
+      order_by: total_calls desc
+      limit: 15
+    }
+
+    # colspan=6
+    # label="Top 15 Incident Types — Time of Day & Aid Breakdown"
+    incident_type_breakdown is {
+      group_by:
+        # label="Incident Type"
+        incident_type
+      aggregate:
+        # label="Total Calls"
+        # number="#,##0"
+        total_calls
+        # label="AM Calls"
+        # number="#,##0"
+        am_call_count
+        # label="PM Calls"
+        # number="#,##0"
+        pm_call_count
+        # label="PM Share"
+        # percent
+        pct_pm_calls
+        # label="Aid Share"
+        # percent
+        pct_aid_responses
+      order_by: total_calls desc
+      limit: 15
+    }
+}

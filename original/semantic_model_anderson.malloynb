@@ -1,0 +1,466 @@
+>>>markdown
+# Seattle Fire Department 911 Calls — Semantic Model
+
+This dataset contains Seattle Fire Department emergency response records from the City of Seattle's Real-Time Fire 911 Calls open data portal.
+
+**Source:** [Seattle Open Data — Real-Time Fire 911 Calls](https://cos-data.seattle.gov/Public-Safety/Seattle-Real-Time-Fire-911-Calls/kzjm-xkqj)
+
+**Data file:** [Seattle 911 Calls — Hugging Face](https://huggingface.co/datasets/darling-morgan/Seattle_911_calls/blob/main/seattle_fire_911.parquet)
+
+**What one row means:** Each row represents one recorded Seattle Fire Department emergency response incident, including its incident number, emergency type, date and time, address, and geographic coordinates.
+
+The dataset is stored as a publicly accessible Parquet file hosted on Hugging Face.
+>>>malloy
+source: calls_raw is duckdb.sql("""
+  SELECT
+    *,
+    TRY_STRPTIME(
+      Datetime,
+      '%Y %b %d %I:%M:%S %p'
+    ) AS call_timestamp
+  FROM read_parquet(
+    'https://huggingface.co/datasets/darling-morgan/Seattle_911_calls/resolve/main/seattle_fire_911.parquet'
+  )
+""")
+>>>markdown
+## Refactored Query:
+>>>malloy
+#"These are 911 calls from the Seattle Open Data. Each rom represents a recorded emergency call.
+source: fire_calls is calls_raw extend {
+
+    rename:
+        incident_number is `Incident Number`
+
+    dimension:
+        #" Incident Classification from original Type column."
+        incident_type is Type
+
+        #"Addresses converted to lowercase with surrounding whitespace removed."
+        incident_address is lower(trim(Address))
+
+        #"Calendar year extracted from the call timestamp."
+        call_year is year(call_timestamp)
+
+        #"True when the incident type is Aid Response."
+        is_aid_response is Type = 'Aid Response'
+
+        #"True when the call occurred between midnight and noon."
+        is_am_call is hour(call_timestamp) < 12
+
+        #"True when the call occurred between noon and midnight."
+        is_pm_call is hour(call_timestamp) >= 12
+
+        #"Provides catagorization of calls as AM, PM, or Unknown."
+        call_period is 
+            pick 'AM' when is_am_call
+            pick 'PM' when is_pm_call
+            else 'Unknown'
+
+    measure:
+        #"Total Number of recorded calls."
+        total_calls is count()
+
+    #"Number of calls classified as Aid Response."
+    aid_responses_count is count() { 
+        where: Type = 'Aid Response'
+    }
+
+    #" Number of calls in the AM"
+    am_call_count is count() {
+        where: hour(call_timestamp) < 12
+    }
+
+    #"Number of calls in the PM"
+    pm_call_count is count() {
+       where: hour(call_timestamp) >= 12 
+    }
+    #" Percent of Aid Response calls (aid call count divided by total calls)"
+    # percent
+    pct_aid_responses is aid_responses_count / total_calls
+
+    #"Percent of calls in the PM."
+    # percent
+    pct_pm_calls is pm_call_count / total_calls
+
+    # line_chart
+    view: annual_calls is {
+        group_by:
+            call_year
+        aggregate:
+            total_calls
+            aid_responses_count
+        order_by:
+            call_year asc 
+
+    }
+
+    # bar_chart
+    view: top_incident_types is {
+        group_by:
+            incident_type
+        aggregate:
+            total_calls
+        order_by:
+            total_calls desc
+        limit: 10
+
+    }
+
+    # bar_chart
+    view: top_addresses is {
+        group_by:
+            incident_address
+        aggregate:
+            total_calls
+        order_by:
+            total_calls desc
+
+    }
+
+    # bar_chart
+    view: calls_by_period is {
+        group_by:
+            call_period
+        aggregate:
+            total_calls
+        order_by:
+            total_calls desc
+            
+    }
+
+    view: emergency_call_profile is {
+    aggregate:
+        total_calls
+        aid_responses_count
+        pct_aid_responses
+
+    nest:
+        top_incident_types
+        top_addresses
+        calls_by_period
+    }   
+}
+>>>markdown
+## Before Refractoring
+
+The following five queries analyze Seattle Fire Department 911 calls using the raw dataset. Calculations are written directly in each query.
+>>>markdown
+## Which incidents are most common?
+>>>malloy
+run: calls_raw -> {
+    group_by:
+        incident_type is Type
+    
+    aggregate:
+        total_calls is count()
+
+    order_by:
+        total_calls desc
+
+    limit: 10
+}
+>>>markdown
+Changes post-refactoring:
+
+Measures: Numbers match after re-running query.
+Dimensions: Numbers match after re-running query.
+>>>markdown
+## Which addresses received the most emergency calls?
+>>>malloy
+run: calls_raw -> {
+    group_by:
+        incident_address is lower(trim(Address))
+
+    aggregate:
+        total_calls is count()
+        unique_incidents is count('Incident Number')
+
+    order_by:
+        total_calls desc
+
+    limit: 10
+
+}
+>>>markdown
+Changes post-refactoring:
+
+Measures: Numbers match after re-running query.
+Dimensions: Numbers match after re-running query.
+>>>markdown
+## How do emergency call volumes change by year?
+>>>malloy
+run: calls_raw -> {
+  group_by:
+    call_year is year(call_timestamp)
+
+  aggregate:
+    total_calls is count()
+
+    aid_responses is count() {
+      where: Type = 'Aid Response'
+    }
+
+  order_by:
+    call_year asc
+}
+>>>markdown
+Changes post-refactoring:
+
+Measures: Numbers match after re-running query.
+Dimensions: Numbers match after re-running query.
+>>>markdown
+## What percentage of Seattle 911 calls were Aid Response each year?
+>>>malloy
+run: calls_raw -> {
+  group_by:
+    call_year is year(call_timestamp)
+
+  aggregate:
+    total_calls is count()
+
+    aid_responses is count() {
+      where: Type = 'Aid Response'
+    }
+
+    # percent
+    aid_percentage is
+      count() { where: Type = 'Aid Response' }
+      / count()
+
+  order_by:
+    1 asc
+}
+>>>markdown
+Changes post-refactoring:
+
+Measures: Numbers match after re-running query.
+Dimensions: Numbers match after re-running query.
+>>>markdown
+## How do AM and PM call volumes compare by incident type?
+>>>malloy
+run: calls_raw -> {
+    group_by:
+        incident_type is Type
+
+    aggregate:
+        total_calls is count()
+
+        am_calls is count() {
+            where: hour(call_timestamp)<12
+        }
+
+        pm_calls is count() {
+            where: hour(call_timestamp)>=12
+        }
+
+    # percent
+    
+    pm_share is
+        count() { where: hour(call_timestamp) >=12 }
+        / count()
+
+    order_by:
+        total_calls desc
+}
+>>>markdown
+Changes post=refactoring:
+
+Measures: Numbers match after re-running query.
+Dimensions: Numbers match after re-running query.
+>>>markdown
+### Repeated Expressions
+
+| Expression | Kind | Number of Queries |
+|---|---|---|
+| `count()` | Aggregate | 5 |
+| `Type` | Dimension | 2 |
+| `lower(trim(Address))` | Row-level calculation | 1 |
+| `call_timestamp.year` | Time dimension | 2 |
+| `count() { where: Type = 'Aid Response' }` | Filtered aggregate | 2 |
+| `count() { where: Type = 'Aid Response' } / count()` | Percentage calculation | 1 |
+| `call_timestamp.hour >= 12` | Row-level condition | 1, used twice |
+| `count() { where: call_timestamp.hour >= 12 } / count()` | Percentage calculation | 1 |
+>>>markdown
+## Post Refactoring - Measures
+
+Query 1, 2, and 3 do not need any adjustments. Query 4 and 5 as adjusted after refactoring are below. No numbers changed.
+>>>malloy
+run: fire_calls -> {
+  group_by:
+    call_year is year(call_timestamp)
+
+  aggregate:
+    total_calls
+    aid_responses_count
+    pct_aid_responses
+
+  order_by:
+    1 asc
+}
+>>>malloy
+run: fire_calls -> {
+    group_by:
+        incident_type is Type
+
+    aggregate:
+        total_calls
+        am_call_count
+        pm_call_count
+
+        # percent
+        pct_pm_calls
+
+    order_by:
+        total_calls desc
+}
+>>>markdown
+## Post-Refactoring - Dimensions
+
+Only Query 2 must be rewritten for dimensions.
+>>>malloy
+run: fire_calls -> {
+    group_by:
+        incident_address
+
+    aggregate:
+        total_calls
+        unique_incidents is count(incident_number)
+
+    order_by:
+        total_calls desc
+
+    limit: 10
+}
+>>>markdown
+## Post-Refactoring - Views
+>>>markdown
+View 1: Annual Emergency Calls
+>>>malloy
+run: fire_calls -> annual_calls
+>>>markdown
+View 2: Most Common Incident Types
+>>>malloy
+run: fire_calls -> top_incident_types
+>>>markdown
+View 3: Addresses with the Most Emergency Calls
+>>>malloy
+run: fire_calls -> top_addresses
+>>>markdown
+View 4: Emergency Calls by Time of Day
+>>>malloy
+run: fire_calls -> calls_by_period
+>>>markdown
+## Post-Refactoring - Nesting
+>>>malloy
+run: fire_calls -> {
+    group_by:
+        incident_type
+
+    aggregate:
+        total_calls
+        am_call_count
+        pm_call_count
+        pct_pm_calls
+
+    order_by:
+        total_calls desc
+
+    limit: 5
+
+    nest:
+        annual_calls
+        calls_by_period
+}
+>>>markdown
+This nesting view shows the five most common emergency response types, including total calls and the AM/PM distribution. The nested charts show how each incident type varies over the course of the day.
+>>>malloy
+run: fire_calls -> {
+    group_by:
+        call_year
+
+    aggregate: 
+        total_calls
+    
+    order_by:
+        1 desc
+
+    limit: 5
+
+    nest:
+        top_three_addresses is top_addresses + {
+            limit: 3
+        }
+}
+>>>markdown
+This query displays the three addresses with the most emergency calles for each of the five most recent years. This view allows me to narrow the results without creating a separate view or repeating calculations. 
+>>>malloy
+# dashboard
+run: fire_calls -> {
+    aggregate:
+        total_calls
+        aid_responses_count
+        pct_aid_responses
+        am_call_count
+        pm_call_count
+
+    nest:
+        annual_calls
+        top_incident_types
+        top_addresses
+        calls_by_period
+        
+}
+>>>markdown
+This dashboard provides a visual overview of the Seattle 911 calls. The four nested charts provide additional insight into trends, incident types, locations of emergency calls, and time of day.
+>>>malloy
+run: fire_calls -> emergency_call_profile + {
+        where: call_year = 2025
+}
+>>>markdown
+## Exploring My Model
+>>>markdown
+Question 1: In which years did Aid Responses account for the largest percentage of Seattle emergency calls? 
+
+I predict that it will be all years. Aid Responses seems to be the generic code for any call. 
+>>>malloy
+# bar_chart
+
+run: fire_calls -> {
+    group_by:
+        call_year
+    aggregate:
+        pct_aid_responses
+    order_by:
+        2 desc
+    limit: 10
+}
+>>>markdown
+As predicted, Aid Responses accounted for most all calls. I am interested to see what the other percentages were for 2026, 2011, and 2010.
+>>>markdown
+Question 2: Has the distribuition of morning versus afternoon/evening emergency calls changed over time?
+
+I predict that it has not. PM calls have been almost double AM calls for most of the data. 
+>>>malloy
+# line_chart
+run: fire_calls -> {
+    group_by:
+        call_year
+    aggregate:
+        pct_pm_calls
+    order_by:
+        1 asc
+}
+>>>markdown
+As predicted, the precentage of PM calls have remained as the (fairly significatly) higher call volume time-frame. 
+>>>markdown
+Question 3: Which addresses recorded the most Aid Responses in 2025?
+
+If it is not the one address off of 3rd Ave (I believe was the location), I will be very shocked!
+>>>malloy
+run: fire_calls -> top_addresses + {
+    where: is_aid_response
+    where: call_year = 2025
+    limit: 5
+}
+>>>markdown
+Wow, I was really off! I wonder if that address that has the most calls was from multiple years, I see that it is 5th on this list. I am surpised it was not higher!

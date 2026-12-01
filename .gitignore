@@ -1,0 +1,35 @@
+node_modules/
+
+# Local credentials and authentication state
+.env
+.env.*
+.envrc
+.aws/
+.ssh/
+.gnupg/
+.npmrc
+.netrc
+.git-credentials
+.mcp.json
+.agents/
+.claude/
+.codex/
+*credentials*
+*secrets*
+*token*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Temporary files and caches
+tmp/
+temp/
+.cache/
+*.tmp
+*.temp
+*.log
+*.swp
+*.swo
+*~
+.DS_Store
