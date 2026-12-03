@@ -1,4 +1,4 @@
-##" Seattle Fire Department 911 emergency response calls from Seattle Open Data.
+##" Seattle Fire Department emergency response calls from Seattle Open Data, covering November 2003 through November 2026. Supports analysis of emergency call volumes, incident types, locations, time-of-day patterns, and historical demand-based resource allocation.
 ## dataset { title="Seattle Fire 911 Calls" }
 
 import {fire_calls} from "fire_calls.malloy" export {

@@ -4,17 +4,7 @@
 source: fire_calls_table is duckdb.table('datasets/seattle_fire_911/data/seattle_fire_911.parquet')
 
 #" Analyze emergency call volume, incident types, geographic locations, and time-of-day patterns.
-#(agent) Each row represents one recorded emergency response call.
-#(agent) Use total_calls for record counts and unique_incidents for distinct non-null incident numbers.
-#(agent) Aid Response means an incident classified exactly as 'Aid Response'.
-#(agent) AM means midnight to before noon. PM means noon to before midnight.
-#(agent) Missing or invalid timestamps are classified as Unknown and excluded from AM and PM counts.
-#(agent) All percentage measures use total_calls as their denominator, including incomplete records.
-#(agent) Percentage measures return null when total_calls is zero.
-#(agent) Use existing measures rather than creating alternative calculations.
-#(agent) Use public dimensions instead of raw internal columns.
-#(agent) The years 2003 and 2026 contain partial-year data. Compare equivalent periods when evaluating annual changes.
-source: fire_calls is fire_calls_table include {
+source: fire_call_records is fire_calls_table include {
   public: *
   internal: Datetime, `Type`, Address, `Incident Number`, Latitude, Longitude, `Report Location`
 } extend {
@@ -107,4 +97,114 @@ source: fire_calls is fire_calls_table include {
     aggregate: total_calls, aid_responses_count, pct_aid_responses
     nest: top_incident_types, top_addresses, calls_by_period
   }
+}
+
+#" Pool valid AM and PM call counts from 2003 through 2024 for the fixed historical allocation baseline.
+source: historical_allocation_baseline is fire_call_records -> {
+  where: call_year >= 2003 and call_year <= 2024
+  aggregate: am_call_count, pm_call_count
+}
+
+#" Compare AM/PM resource allocations against observed 2025 Seattle Fire call demand.
+#(agent) Each row represents one recorded Seattle Fire Department emergency response call. Multiple calls can share an incident number.
+#(agent) Use total_calls for recorded call volume and unique_incidents for distinct non-null incident numbers.
+#(agent) Aid Response means an incident classified exactly as 'Aid Response'.
+#(agent) AM means midnight to before noon. PM means noon to before midnight.
+#(agent) Missing or invalid timestamps are classified as Unknown and excluded from AM and PM counts.
+#(agent) The original pct_ measures, including general AM and PM percentages, use all recorded calls as their denominator, including incomplete records. They return null when no calls exist.
+#(agent) Allocation demand shares use only valid AM and PM timestamps and exclude missing or invalid timestamps.
+#(agent) Model A is a hypothetical equal allocation policy of 50% AM and 50% PM. Seattle's current staffing policy would require separate verification.
+#(agent) Model B allocates resources according to pooled historical AM and PM call counts from 2003 through 2024, inclusive.
+#(agent) Evaluate both allocation models against observed 2025 call demand.
+#(agent) Historical baseline allocations remain independent of evaluation filters.
+#(agent) Use existing measures, including the predefined allocation, gap, mismatch, and allocation_improvement measures.
+#(agent) Allocation gaps are absolute differences expressed in percentage points. Lower mismatch is better.
+#(agent) Relative allocation improvement can be negative and is null when Model A mismatch is zero.
+#(agent) Call volume is a proxy for resource demand. Actual staffing efficiency, cost savings, and response-time improvements require separate evidence.
+#(agent) Use public dimensions for analysis.
+#(agent) The years 2003 and 2026 contain partial-year data. Compare equivalent periods when evaluating annual changes.
+source: fire_calls is fire_call_records extend {
+  internal join_one: historical is historical_allocation_baseline on true
+
+  public measure:
+    #" Calls with valid timestamps, counted as AM calls plus PM calls in the selected records.
+    valid_timestamp_calls is am_call_count + pm_call_count
+
+    #" Share of valid calls in the selected records that occurred before noon.
+    # percent
+    am_demand_share is am_call_count / nullif(valid_timestamp_calls, 0)
+
+    #" Share of valid calls in the selected records that occurred from noon onward.
+    # percent
+    pm_demand_share is pm_call_count / nullif(valid_timestamp_calls, 0)
+
+    #" AM calls in the fixed 2003–2024 baseline, independent of evaluation filters.
+    historical_am_calls is max(historical.am_call_count)
+
+    #" PM calls in the fixed 2003–2024 baseline, independent of evaluation filters.
+    historical_pm_calls is max(historical.pm_call_count)
+
+    #" Combined AM and PM calls in the fixed 2003–2024 baseline.
+    historical_valid_timestamp_calls is historical_am_calls + historical_pm_calls
+
+    #" Valid AM calls in calendar year 2025 within the selected evaluation records.
+    evaluation_am_calls is am_call_count { where: call_year = 2025 }
+
+    #" Valid PM calls in calendar year 2025 within the selected evaluation records.
+    evaluation_pm_calls is pm_call_count { where: call_year = 2025 }
+
+    #" Combined AM and PM calls in calendar year 2025 within the selected evaluation records.
+    evaluation_valid_timestamp_calls is evaluation_am_calls + evaluation_pm_calls
+
+    #" AM share of valid 2025 calls within the selected evaluation records.
+    # percent
+    evaluation_am_demand_share is evaluation_am_calls / nullif(evaluation_valid_timestamp_calls, 0)
+
+    #" PM share of valid 2025 calls within the selected evaluation records.
+    # percent
+    evaluation_pm_demand_share is evaluation_pm_calls / nullif(evaluation_valid_timestamp_calls, 0)
+
+    #" Model A assigns half of available response resources to AM.
+    # percent
+    model_a_am_allocation is coalesce(max(0.5), 0.5)
+
+    #" Model A assigns half of available response resources to PM.
+    # percent
+    model_a_pm_allocation is model_a_am_allocation
+
+    #" Model B assigns AM resources in proportion to pooled AM demand from 2003 through 2024.
+    # percent
+    model_b_am_allocation is historical_am_calls / nullif(historical_valid_timestamp_calls, 0)
+
+    #" Model B assigns PM resources in proportion to pooled PM demand from 2003 through 2024.
+    # percent
+    model_b_pm_allocation is historical_pm_calls / nullif(historical_valid_timestamp_calls, 0)
+
+    #" Absolute gap in percentage points between Model A's AM allocation and observed 2025 AM demand.
+    # percent
+    model_a_am_gap is abs(model_a_am_allocation - evaluation_am_demand_share)
+
+    #" Absolute gap in percentage points between Model A's PM allocation and observed 2025 PM demand.
+    # percent
+    model_a_pm_gap is abs(model_a_pm_allocation - evaluation_pm_demand_share)
+
+    #" Absolute gap in percentage points between Model B's AM allocation and observed 2025 AM demand.
+    # percent
+    model_b_am_gap is abs(model_b_am_allocation - evaluation_am_demand_share)
+
+    #" Absolute gap in percentage points between Model B's PM allocation and observed 2025 PM demand.
+    # percent
+    model_b_pm_gap is abs(model_b_pm_allocation - evaluation_pm_demand_share)
+
+    #" Average of Model A's absolute AM and PM allocation gaps against 2025 demand.
+    # percent
+    model_a_mismatch is (model_a_am_gap + model_a_pm_gap) / 2
+
+    #" Average of Model B's absolute AM and PM allocation gaps against 2025 demand.
+    # percent
+    model_b_mismatch is (model_b_am_gap + model_b_pm_gap) / 2
+
+    #" Relative reduction in mismatch from Model A to Model B. Negative when Model B performs worse and null when Model A mismatch is zero.
+    # percent
+    allocation_improvement is (model_a_mismatch - model_b_mismatch) / nullif(model_a_mismatch, 0)
 }
