@@ -126,6 +126,10 @@ source: historical_allocation_baseline is fire_call_records -> {
 source: fire_calls is fire_call_records extend {
   internal join_one: historical is historical_allocation_baseline on true
 
+  public dimension:
+    #" Calendar month name for valid 2025 evaluation calls. Null outside the evaluation year.
+    evaluation_month is pick strftime!string(call_timestamp, '%B') when call_year = 2025 else null
+
   public measure:
     #" Calls with valid timestamps, counted as AM calls plus PM calls in the selected records.
     valid_timestamp_calls is am_call_count + pm_call_count
@@ -207,4 +211,13 @@ source: fire_calls is fire_call_records extend {
     #" Relative reduction in mismatch from Model A to Model B. Negative when Model B performs worse and null when Model A mismatch is zero.
     # percent
     allocation_improvement is (model_a_mismatch - model_b_mismatch) / nullif(model_a_mismatch, 0)
+
+    #" Absolute change in overall mismatch in percentage points, computed as Model A minus Model B. Negative when Model B performs worse.
+    mismatch_reduction_pp is 100 * (model_a_mismatch - model_b_mismatch)
+
+    #" Model B's AM gap minus the Model A benchmark gap, in percentage points. Negative when Model B is closer.
+    am_gap_vs_benchmark_pp is 100 * (model_b_am_gap - model_a_am_gap)
+
+    #" Model B's PM gap minus the Model A benchmark gap, in percentage points. Negative when Model B is closer.
+    pm_gap_vs_benchmark_pp is 100 * (model_b_pm_gap - model_a_pm_gap)
 }

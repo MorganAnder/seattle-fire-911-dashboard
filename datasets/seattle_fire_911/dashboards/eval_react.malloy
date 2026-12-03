@@ -1,0 +1,43 @@
+##! experimental.givens
+import "../fire_calls.malloy"
+
+given:
+  # label="Incident type" control=multiselect suggest { query=allocation_incident_types dimension=incident_type }
+  ALLOCATION_INCIDENT_TYPE :: filter<string> is f''
+
+  # label="Evaluation month" control=select
+  EVALUATION_MONTH :: filter<string> is f''
+
+query: allocation_incident_types is fire_calls -> {
+  where: call_year = 2025, incident_type is not null
+  group_by: incident_type
+  order_by: incident_type asc
+}
+
+#" Compare equal AM/PM resource allocation and a fixed 2003–2024 historical allocation against observed 2025 Seattle Fire call demand.
+# artifact { title="AM/PM Allocation Gaps (React)" }
+query: resource_allocation is fire_calls -> {
+  aggregate:
+    historical_valid_timestamp_calls,
+    model_a_am_allocation, model_a_pm_allocation,
+    model_b_am_allocation, model_b_pm_allocation
+
+  nest: evaluation is {
+    where:
+      call_year = 2025,
+      incident_type ~ $ALLOCATION_INCIDENT_TYPE,
+      evaluation_month ~ $EVALUATION_MONTH
+
+    aggregate:
+      evaluation_valid_timestamp_calls,
+      evaluation_am_calls, evaluation_pm_calls,
+      evaluation_am_demand_share, evaluation_pm_demand_share,
+      model_a_mismatch, model_b_mismatch,
+      mismatch_reduction_pp, allocation_improvement,
+      am_gap_vs_benchmark_pp, pm_gap_vs_benchmark_pp,
+      model_a_am_gap_pp is 100 * model_a_am_gap,
+      model_a_pm_gap_pp is 100 * model_a_pm_gap,
+      model_b_am_gap_pp is 100 * model_b_am_gap,
+      model_b_pm_gap_pp is 100 * model_b_pm_gap
+  }
+}
