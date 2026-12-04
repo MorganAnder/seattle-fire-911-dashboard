@@ -1,6 +1,7 @@
-This dashboard uses the Seattle Real-Time Fire 911 Calls dataset from Seattle Open Data. Each row is a recorded emergency response call. The dataset includes 2,226,679 from November of 2003 to November 17th of 2026. 
+This dashboard uses the Seattle Real-Time Fire 911 Calls dataset from Seattle Open Data and an updated Resource Allocation file. Each row is a recorded emergency response call. The dataset includes 2,226,679 from November of 2003 to November 17th of 2026. 
 The original source can be found here: https://cos-data.seattle.gov/Public-Safety/Seattle-Real-Time-Fire-911-Calls/kzjm-xkqj
 The Hugging Face Data can be found here: https://huggingface.co/datasets/darling-morgan/Seattle_911_calls/blob/main/seattle_fire_911.parquet
+The updated dashboard in GitHub can be found here: https://morganander.github.io/seattle-fire-911-dashboard/seattle_fire_911.resource_allocation.html
 
 I chose Option A as my parquet file is only 48MB.
 
