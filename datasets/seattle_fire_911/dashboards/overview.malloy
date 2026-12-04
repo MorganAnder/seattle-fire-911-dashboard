@@ -2,7 +2,7 @@
 import "../fire_calls.malloy"
 import "../givens.malloy"
 
-#" Seattle Fire Department 911 emergency response overview: call volume, Aid Response share, time-of-day patterns, incident types, and top addresses.
+#" Seattle Fire Department 911 emergency response overview: call volume, Aid Response share, time-of-day patterns, incident types, and top addresses. Aid Response(s) is the type of aid that was provided following a 911 call, if any response was needed.
 # artifact { title="Seattle Fire 911 Calls Overview" } dashboard { columns=6 }
 query: overview is fire_calls -> {
   where:

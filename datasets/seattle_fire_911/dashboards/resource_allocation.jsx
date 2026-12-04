@@ -65,23 +65,29 @@ const tooltipFields = [
 
 const allocationSeries = [benchmark, historical, observed];
 const gapSeries = [benchmark, historical];
+const allocationPeriods = ["AM", "PM"];
 
 const allocationSpec = {
   width: "container",
   height: 195,
   autosize: { type: "fit", contains: "padding" },
-  mark: { type: "bar", cornerRadiusEnd: 3 },
+  mark: { type: "bar" },
   encoding: {
-    y: { field: "period", type: "nominal", sort: ["AM", "PM"], axis: { title: null } },
-    yOffset: { field: "series", sort: allocationSeries },
+    y: { field: "series", type: "nominal", sort: allocationSeries, axis: { title: null } },
     x: {
-      field: "share", type: "quantitative", scale: { zero: true, domain: [0, 1] },
+      field: "share", type: "quantitative", stack: "zero", scale: { zero: true, domain: [0, 1] },
       axis: { title: "Share of resources or calls", format: ".0%" },
     },
+    order: { field: "period", sort: "ascending" },
     color: {
       field: "series",
       scale: { domain: allocationSeries, range: allocationSeries.map((name) => colors[name]) },
       legend: null,
+    },
+    opacity: {
+      field: "period", type: "ordinal",
+      scale: { domain: allocationPeriods, range: [0.5, 1] },
+      legend: { title: "Time of day", orient: "top" },
     },
     tooltip: tooltipFields.map(([field, title]) => ({ field, title, type: "nominal" })),
   },
@@ -112,7 +118,7 @@ function ChartPanel({ title, series, children }) {
 }
 
 function chartRows(summary, evaluation) {
-  return ["AM", "PM"].flatMap((period) => {
+  return allocationPeriods.flatMap((period) => {
     const key = period.toLowerCase();
     const demand = evaluation[`evaluation_${key}_demand_share`];
     const context = {
@@ -184,8 +190,11 @@ export default function Dashboard({ dashboard, givens }) {
   return (
     <main style={{ maxWidth: 1320, padding: "clamp(12px, 3vw, 28px)", margin: "0 auto", color: "#182a3a", background: "#f5f8fa" }}>
       <h1 style={{ margin: "0 0 6px", fontSize: "clamp(24px, 4vw, 34px)" }}>{dashboard.title}</h1>
-      <p style={{ ...muted, margin: "0 0 16px" }}>
+      <p style={{ ...muted, margin: "0 0 6px" }}>
         Compare a hypothetical 50/50 split and pooled 2003–2024 demand with observed 2025 calls.
+      </p>
+      <p style={{ ...muted, fontSize: 13, margin: "0 0 16px" }}>
+        Aid Response(s) is the type of aid that was provided following a 911 call, if any response was needed.
       </p>
       <p style={{ ...muted, margin: "0 0 16px" }}>
         PP means Percentage Points, which is the difference between two percentages.
